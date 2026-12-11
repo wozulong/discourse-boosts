@@ -15,9 +15,7 @@ module DiscourseBoosts
       validates :flag_type_id,
                 presence: true,
                 inclusion: {
-                  in: -> do
-                    ::Flag.enabled.where("'DiscourseBoosts::Boost' = ANY(applies_to)").pluck(:id)
-                  end,
+                  in: -> { DiscourseBoosts::Boost.available_flag_ids },
                 }
     end
 
@@ -49,7 +47,7 @@ module DiscourseBoosts
     end
 
     def fetch_existing_reviewable(boost:)
-      Reviewable.includes(:reviewable_scores).find_by(target: boost)
+      DiscourseBoosts::ReviewableBoost.includes(:reviewable_scores).find_by(target: boost)
     end
 
     def can_flag_again(guardian:, existing_reviewable:)

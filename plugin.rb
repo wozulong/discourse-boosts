@@ -78,8 +78,7 @@ after_initialize do
     if SiteSetting.discourse_boosts_enabled
       topic_view.instance_variable_set(:@posts, topic_view.posts.includes(boosts: :user))
 
-      topic_view.boosts_available_flags =
-        Flag.enabled.where("'DiscourseBoosts::Boost' = ANY(applies_to)").pluck(:name_key)
+      topic_view.boosts_available_flags = DiscourseBoosts::Boost.available_flag_name_keys
     end
   end
 
@@ -108,9 +107,12 @@ after_initialize do
                 p.association(:boosts).loaded? ? p.boosts.map(&:id) : []
               end
             if all_boost_ids.present?
-              Reviewable
+              DiscourseBoosts::ReviewableBoost
                 .includes(:reviewable_scores)
-                .where(target_type: "DiscourseBoosts::Boost", target_id: all_boost_ids)
+                .where(
+                  target_type: DiscourseBoosts::Boost.polymorphic_name,
+                  target_id: all_boost_ids,
+                )
                 .index_by(&:target_id)
             else
               {}
@@ -120,9 +122,7 @@ after_initialize do
         {}
       end
 
-    available_flags =
-      @topic_view&.boosts_available_flags ||
-        Flag.enabled.where("'DiscourseBoosts::Boost' = ANY(applies_to)").pluck(:name_key)
+    available_flags = @topic_view&.boosts_available_flags || DiscourseBoosts::Boost.available_flag_name_keys
 
     boosts.map do |boost|
       DiscourseBoosts::BoostSerializer.new(

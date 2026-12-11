@@ -7,6 +7,21 @@ module DiscourseBoosts
     def self.polymorphic_class_mapping = { "Boost" => DiscourseBoosts::Boost }
     def self.polymorphic_name = polymorphic_class_mapping.invert[self] || super
 
+    def self.available_flags
+      PostActionTypeView
+        .new
+        .flags
+        .select { |flag| flag[:enabled] && flag[:applies_to].include?(name) }
+    end
+
+    def self.available_flag_name_keys
+      available_flags.map { |flag| flag[:name_key] }
+    end
+
+    def self.available_flag_ids
+      available_flags.map { |flag| flag[:id] }
+    end
+
     belongs_to :post
     belongs_to :user
 
@@ -75,7 +90,7 @@ module DiscourseBoosts
     before_validation :cook_raw, if: :will_save_change_to_raw?
     after_destroy :delete_notifications
 
-    MARKDOWN_FEATURES = %w[emoji]
+    MARKDOWN_FEATURES = %w[emoji inlineEmoji]
     MARKDOWN_IT_RULES = []
 
     def self.publish_add(post, boost)
@@ -195,4 +210,5 @@ end
 # Indexes
 #
 #  index_discourse_boosts_on_post_id_and_user_id  (post_id,user_id) UNIQUE
+#  index_discourse_boosts_on_user_id_and_id       (user_id,id DESC)
 #

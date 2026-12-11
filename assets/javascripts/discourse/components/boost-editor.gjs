@@ -7,7 +7,6 @@ import didInsert from "@ember/render-modifiers/modifiers/did-insert";
 import { next } from "@ember/runloop";
 import {
   buildEmojiUrl,
-  emojiExists,
   emojiReplacementRegex,
   isCustomEmoji,
 } from "pretty-text/emoji";
@@ -17,7 +16,7 @@ const MAX_LENGTH = 16;
 const MAX_EMOJI = 5;
 
 const UNICODE_EMOJI_REGEX = new RegExp(emojiReplacementRegex, "g");
-const EMOJI_SHORTCODE_REGEX = /(^|\W):([^:]+):/;
+const EMOJI_SHORTCODE_REGEX = /:([^\s:]+(?::t[2-6])?):/g;
 
 function getStats(element) {
   let length = 0;
@@ -187,6 +186,11 @@ export default class BoostEditor extends Component {
   }
 
   #processEmojiShortcodes() {
+    const opts = emojiOptions();
+    if (!opts) {
+      return;
+    }
+
     const walker = document.createTreeWalker(
       this.#editor,
       NodeFilter.SHOW_TEXT
@@ -194,11 +198,21 @@ export default class BoostEditor extends Component {
 
     let node;
     while ((node = walker.nextNode())) {
-      const match = node.textContent.match(EMOJI_SHORTCODE_REGEX);
-      if (match && emojiExists(match[2])) {
-        const code = match[2];
-        const emojiStart = match.index + match[1].length;
-        const emojiEnd = emojiStart + code.length + 2;
+      EMOJI_SHORTCODE_REGEX.lastIndex = 0;
+      let match;
+      while ((match = EMOJI_SHORTCODE_REGEX.exec(node.textContent))) {
+        const code = match[1];
+        const baseCode = code.toLowerCase().replace(/:t[2-6]$/, "");
+        if (
+          opts.emojiDenyList?.includes(baseCode) ||
+          !buildEmojiUrl(code, opts)
+        ) {
+          EMOJI_SHORTCODE_REGEX.lastIndex = match.index + 1;
+          continue;
+        }
+
+        const emojiStart = match.index;
+        const emojiEnd = emojiStart + match[0].length;
         const beforeText = node.textContent.slice(0, emojiStart);
         const afterText = node.textContent.slice(emojiEnd);
         const img = createEmojiImg(code);
@@ -226,7 +240,7 @@ export default class BoostEditor extends Component {
         sel.removeAllRanges();
         sel.addRange(range);
 
-        break;
+        return;
       }
     }
   }

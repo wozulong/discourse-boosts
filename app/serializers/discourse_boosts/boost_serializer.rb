@@ -20,7 +20,7 @@ module DiscourseBoosts
         if @options[:reviewables_by_target]
           @options[:reviewables_by_target][object.id]
         else
-          Reviewable.find_by(target: object)
+          DiscourseBoosts::ReviewableBoost.find_by(target: object)
         end
       return nil unless reviewable
       score = reviewable.reviewable_scores.find { |s| s.user_id == scope.user.id }
@@ -43,8 +43,7 @@ module DiscourseBoosts
     private
 
     def boost_available_flags
-      @options[:available_flags] ||
-        Flag.enabled.where("'DiscourseBoosts::Boost' = ANY(applies_to)").pluck(:name_key)
+      @options[:available_flags] || DiscourseBoosts::Boost.available_flag_name_keys
     end
   end
 end

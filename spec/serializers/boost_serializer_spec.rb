@@ -40,6 +40,27 @@ RSpec.describe DiscourseBoosts::BoostSerializer do
     it "returns nil when user has not flagged the boost" do
       expect(serialize(Fabricate(:user))[:user_flag_status]).to be_nil
     end
+
+    it "returns the user's flag status and scopes reviewable lookup by ReviewableBoost type" do
+      flagger = Fabricate(:user, refresh_auto_groups: true)
+      reviewable =
+        DiscourseBoosts::ReviewableBoost.needs_review!(
+          created_by: flagger,
+          target: boost,
+          topic: post.topic,
+          target_created_by: boost_author,
+          reviewable_by_moderator: true,
+        )
+      reviewable.add_score(flagger, ReviewableScore.types[:spam])
+
+      result = nil
+      queries = track_sql_queries { result = serialize(flagger) }
+
+      expect(result[:user_flag_status]).to eq(ReviewableScore.statuses[:pending])
+      reviewable_queries = queries.select { |sql| sql.include?('FROM "reviewables"') }
+      expect(reviewable_queries.length).to eq(1)
+      expect(reviewable_queries.first).to include(%("reviewables"."type" = 'ReviewableBoost'))
+    end
   end
 
   describe "can_delete" do

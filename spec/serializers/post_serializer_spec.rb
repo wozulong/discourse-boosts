@@ -30,6 +30,39 @@ RSpec.describe PostSerializer do
       expect(boosts.first[:user][:id]).to eq(user.id)
     end
 
+    it "loads user_flag_status for flagged boosts using the ReviewableBoost STI index" do
+      flagger = Fabricate(:user, refresh_auto_groups: true)
+      reviewable =
+        DiscourseBoosts::ReviewableBoost.needs_review!(
+          created_by: flagger,
+          target: boost,
+          topic: topic,
+          target_created_by: user,
+          reviewable_by_moderator: true,
+        )
+      reviewable.add_score(flagger, ReviewableScore.types[:spam])
+
+      # Warm cached flags so TopicView preload does not query the flags table.
+      DiscourseBoosts::Boost.available_flag_name_keys
+
+      flagger_topic_view = nil
+      serialized_boosts = nil
+      queries =
+        track_sql_queries do
+          flagger_topic_view = TopicView.new(topic, flagger)
+          post = flagger_topic_view.posts.find { |loaded_post| loaded_post.id == target_post.id }
+          serializer = described_class.new(post, scope: Guardian.new(flagger), root: false)
+          serializer.topic_view = flagger_topic_view
+          serialized_boosts = serializer.as_json[:boosts]
+        end
+
+      expect(serialized_boosts.first[:user_flag_status]).to eq(ReviewableScore.statuses[:pending])
+      reviewable_queries = queries.select { |sql| sql.include?('FROM "reviewables"') }
+      expect(reviewable_queries.length).to eq(1)
+      expect(reviewable_queries.first).to include(%("reviewables"."type" = 'ReviewableBoost'))
+      expect(queries.none? { |sql| sql.include?('FROM "flags"') }).to eq(true)
+    end
+
     context "when plugin is disabled" do
       before { SiteSetting.discourse_boosts_enabled = false }
 

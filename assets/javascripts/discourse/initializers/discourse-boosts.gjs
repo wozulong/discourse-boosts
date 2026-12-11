@@ -119,7 +119,9 @@ function initializeBoosts(api) {
 
         const raw = data.boost_raw;
         if (raw) {
-          return trustHTML(emojiUnescape(escapeExpression(raw)));
+          return trustHTML(
+            emojiUnescape(escapeExpression(raw), { inlineEmoji: true })
+          );
         }
 
         return super.description;

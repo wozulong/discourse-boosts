@@ -8,7 +8,7 @@ export default async function createBoost(post, raw, currentUser) {
   const optimisticBoost = {
     id: `pending-${Date.now()}`,
     raw,
-    cooked: `<p>${emojiUnescape(escapeExpression(raw))}</p>`,
+    cooked: `<p>${emojiUnescape(escapeExpression(raw), { inlineEmoji: true })}</p>`,
     user: {
       id: currentUser.id,
       username: currentUser.username,

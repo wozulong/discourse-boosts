@@ -107,4 +107,19 @@ module("Integration | Component | BoostEditor", function (hooks) {
       "the value has no leading newline or space"
     );
   });
+
+  test("converts inline emoji shortcodes without a preceding space", async function (assert) {
+    await renderEditor(this);
+
+    const input = document.querySelector(INPUT);
+    input.textContent = "hi:grinning:";
+    await triggerEvent(input, "input");
+
+    assert.dom(`${INPUT} img.emoji`).exists("the inline emoji is rendered");
+    assert.strictEqual(
+      this.value,
+      "hi:grinning:",
+      "the serialized value preserves the text and shortcode"
+    );
+  });
 });

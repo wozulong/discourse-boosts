@@ -97,6 +97,13 @@ describe DiscourseBoosts::Boost, type: :model do
       expect(cooked).to include("emoji")
     end
 
+    it "cooks inline emoji without a preceding space" do
+      SiteSetting.enable_inline_emoji_translation = false
+
+      expect(DiscourseBoosts::Boost.cook("文字:tada:")).to include('<img', 'class="emoji"', 'alt=":tada:"')
+      expect(DiscourseBoosts::Boost.cook("nice:tada:")).to include('<img', 'class="emoji"', 'alt=":tada:"')
+    end
+
     it "does not render links" do
       cooked = DiscourseBoosts::Boost.cook("https://example.com")
       expect(cooked).not_to include("<a")
