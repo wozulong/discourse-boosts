@@ -48,12 +48,24 @@ after_initialize do
     return false if !authenticated? || boost.blank?
 
     post = boost.post
-    return false if post.blank? || !can_see?(post) || post.hidden?
+    return false if post.blank? || post.hidden?
+    can_see_post =
+      if post.id
+        @boost_can_see_post ||= {}
+        if @boost_can_see_post.key?(post.id)
+          @boost_can_see_post[post.id]
+        else
+          @boost_can_see_post[post.id] = can_see?(post)
+        end
+      else
+        can_see?(post)
+      end
+    return false if !can_see_post
     return false if user.silenced? || boost.user_id == user.id
     return false if !SiteSetting.allow_flagging_staff? && boost.user&.staff?
     return false if (take_action || queue_for_review) && !is_staff?
 
-    post_action_type_view = PostActionTypeView.new
+    post_action_type_view = (@boost_post_action_type_view ||= PostActionTypeView.new)
     flag_name =
       case flag_type
       when Flag
@@ -68,9 +80,13 @@ after_initialize do
     flag_id = post_action_type_view.flag_types[flag_name]
     return false if flag_id.blank?
     return false if !post_action_type_view.applies_to[flag_id]&.include?("DiscourseBoosts::Boost")
-    return false if post_action_type_view.disabled_flag_types.keys.include?(flag_name)
+    return false if post_action_type_view.disabled_flag_types.key?(flag_name)
 
-    user.in_any_groups?(SiteSetting.flag_post_allowed_groups_map) || post.topic&.private_message? ||
+    if !defined?(@boost_user_in_flag_groups)
+      @boost_user_in_flag_groups = user.in_any_groups?(SiteSetting.flag_post_allowed_groups_map)
+    end
+
+    @boost_user_in_flag_groups || post.topic&.private_message? ||
       (flag_name == :illegal && SiteSetting.allow_all_users_to_flag_illegal_content)
   end
 
