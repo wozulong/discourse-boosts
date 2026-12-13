@@ -3,7 +3,11 @@
 module DiscourseBoosts
   module TopicViewExtension
     def self.prepended(base)
-      base.attr_accessor(:boosts_reviewables_by_target, :boosts_available_flags)
+      base.attr_accessor(
+        :boosts_reviewables_by_target,
+        :boosts_available_flags,
+        :boosts_can_review_topic,
+      )
       base.memoize_for_posts(:boosts_reviewables_by_target)
     end
   end

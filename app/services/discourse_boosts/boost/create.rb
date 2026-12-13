@@ -54,7 +54,12 @@ module DiscourseBoosts
     end
 
     def create_boost(processed_raw:, guardian:, post:)
-      DiscourseBoosts::Boost.create(post:, user: guardian.user, raw: processed_raw)
+      DiscourseBoosts::Boost.create(
+        post:,
+        user: guardian.user,
+        post_user_id: post.user_id,
+        raw: processed_raw,
+      )
     end
 
     def trigger_boost_created(boost:)
@@ -66,8 +71,9 @@ module DiscourseBoosts
     end
 
     def notify_post_author?(post:, guardian:)
-      return false if post.user.ignored_user_ids.include?(guardian.user.id)
-      post.user.user_option.boost_notifications_level != 2
+      return false if post.user.blank?
+      return false if IgnoredUser.exists?(user_id: post.user_id, ignored_user_id: guardian.user.id)
+      post.user.user_option&.boost_notifications_level != 2
     end
 
     def create_notification(boost:)

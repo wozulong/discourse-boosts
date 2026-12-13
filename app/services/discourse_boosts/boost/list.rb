@@ -43,7 +43,7 @@ module DiscourseBoosts
     def fetch_boosts(params:, guardian:, target_user:)
       direction =
         if params.direction == "received"
-          { posts: { user: target_user } }
+          { post_user_id: target_user.id, posts: { user_id: target_user.id } }
         else
           { user: target_user }
         end
@@ -57,7 +57,7 @@ module DiscourseBoosts
           .where("topics.deleted_at IS NULL")
           .merge(Post.secured(guardian))
           .merge(Topic.listable_topics.visible.secured(guardian))
-          .includes(:user, post: %i[topic user])
+          .includes(:user, post: [:topic, { user: :primary_group }])
 
       boosts = guardian.filter_hidden_posts(boosts)
 

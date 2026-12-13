@@ -10,9 +10,14 @@ module DiscourseBoosts
                     inverse_of: :post
 
       base.before_destroy :delete_boost_notifications
+      base.after_commit :sync_boost_post_user_id, on: :update, if: :saved_change_to_user_id?
     end
 
     private
+
+    def sync_boost_post_user_id
+      DiscourseBoosts::Boost.where(post_id: id).update_all(post_user_id: user_id)
+    end
 
     def delete_boost_notifications
       Notification.where(

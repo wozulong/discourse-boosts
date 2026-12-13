@@ -7,7 +7,17 @@ module DiscourseBoosts
     has_one :user, serializer: ::BasicUserSerializer, embed: :objects
 
     def can_delete
-      scope.user && (object.user_id == scope.user.id || scope.can_review_topic?(object.post.topic))
+      scope.user &&
+        (
+          object.user_id == scope.user.id ||
+            (
+              if @options.key?(:can_review_topic)
+                @options[:can_review_topic]
+              else
+                scope.can_review_topic?(object.post.topic)
+              end
+            )
+        )
     end
 
     def can_flag
@@ -33,7 +43,13 @@ module DiscourseBoosts
 
     def available_flags
       @available_flags ||=
-        boost_available_flags.select { |flag_name| scope.can_flag_boost?(object, flag_name) }
+        if !scope.user
+          []
+        elsif @options.key?(:resolved_available_flags)
+          @options[:resolved_available_flags]
+        else
+          boost_available_flags.select { |flag_name| scope.can_flag_boost?(object, flag_name) }
+        end
     end
 
     def include_available_flags?

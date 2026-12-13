@@ -93,8 +93,6 @@ after_initialize do
   TopicView.on_preload do |topic_view|
     if SiteSetting.discourse_boosts_enabled
       topic_view.instance_variable_set(:@posts, topic_view.posts.includes(boosts: :user))
-
-      topic_view.boosts_available_flags = DiscourseBoosts::Boost.available_flag_name_keys
     end
   end
 
@@ -106,11 +104,13 @@ after_initialize do
     end,
   ) do
     boosts = object.boosts
+    return [] if boosts.empty?
 
     if scope.user
       ignored_user_ids = scope.user.ignored_user_ids
       if ignored_user_ids.present?
         boosts = boosts.reject { |b| ignored_user_ids.include?(b.user_id) && !b.user&.staff? }
+        return [] if boosts.empty?
       end
     end
 
@@ -138,15 +138,52 @@ after_initialize do
         {}
       end
 
-    available_flags = @topic_view&.boosts_available_flags || DiscourseBoosts::Boost.available_flag_name_keys
+    can_review_topic =
+      if scope.user
+        if @topic_view
+          if !@topic_view.instance_variable_defined?(:@boosts_can_review_topic)
+            @topic_view.boosts_can_review_topic = scope.can_review_topic?(object.topic)
+          end
+          @topic_view.boosts_can_review_topic
+        else
+          scope.can_review_topic?(object.topic)
+        end
+      else
+        false
+      end
+
+    base_available_flags = nil
+    allow_flagging_staff = nil
+    post_flags = nil
+
+    if scope.user
+      base_available_flags =
+        if @topic_view
+          @topic_view.boosts_available_flags ||= DiscourseBoosts::Boost.available_flag_name_keys
+        else
+          DiscourseBoosts::Boost.available_flag_name_keys
+        end
+      allow_flagging_staff = SiteSetting.allow_flagging_staff?
+    end
 
     boosts.map do |boost|
+      resolved_flags =
+        if !scope.user || boost.user_id == scope.user.id ||
+             (!allow_flagging_staff && boost.user&.staff?)
+          []
+        else
+          post_flags ||=
+            base_available_flags.select { |flag_name| scope.can_flag_boost?(boost, flag_name) }
+        end
+
       DiscourseBoosts::BoostSerializer.new(
         boost,
         scope: scope,
         root: false,
         reviewables_by_target: reviewables_by_target,
-        available_flags: available_flags,
+        available_flags: base_available_flags,
+        resolved_available_flags: resolved_flags,
+        can_review_topic: can_review_topic,
       ).as_json
     end
   end
@@ -160,6 +197,10 @@ after_initialize do
   ) do
     scope.can_boost_post?(object) && object.boosts.none? { |b| b.user_id == scope.user.id } &&
       object.boosts.size < SiteSetting.discourse_boosts_max_per_post
+  end
+
+  on(:user_destroyed) do |user|
+    DiscourseBoosts::Boost.where(post_user_id: user.id).update_all(post_user_id: nil)
   end
 
   UserUpdater::OPTION_ATTR.push(:boost_notifications_level)

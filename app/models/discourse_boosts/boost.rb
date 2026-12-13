@@ -86,6 +86,7 @@ module DiscourseBoosts
 
     validates :cooked, presence: true
 
+    before_validation :assign_post_user_id, on: :create
     before_validation :clean_raw, if: :will_save_change_to_raw?
     before_validation :cook_raw, if: :will_save_change_to_raw?
     after_destroy :delete_notifications
@@ -121,7 +122,12 @@ module DiscourseBoosts
 
     private
 
+    def assign_post_user_id
+      self.post_user_id ||= post&.user_id
+    end
+
     def delete_notifications
+      return if post&.user_id.blank?
       boost_notifications =
         Notification.where(
           user_id: post.user_id,
